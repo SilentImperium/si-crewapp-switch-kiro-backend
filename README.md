@@ -105,6 +105,7 @@ All routes are proxied by the gateway under `/apps/si-crewapp-switch-backend/api
 GET    /health           liveness (open)
 GET    /api/state        agent block, detected preset, health checks, backups
 GET    /api/presets      preset definitions, defaults, zen model lists
+POST   /api/models       {base_url} -> models an OpenAI-compatible endpoint serves
 POST   /api/preview      {preset, options} -> dry-run diff
 POST   /api/apply        {preset, options} -> atomic switch + backup
 GET    /api/backups      backup index

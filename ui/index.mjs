@@ -14,6 +14,7 @@ import {
   previewSwitch,
   applySwitch,
   restoreBackup,
+  listModels,
   zenKeyInfo,
   fmtTime,
 } from "./lib.mjs"
@@ -35,6 +36,7 @@ const {
   Loader2,
   ArrowRight,
   ShieldCheck,
+  RefreshCw,
 } = window.__kirocrew_modules["lucide-react"]
 
 const MONO = "'JetBrains Mono', 'Cascadia Code', Consolas, monospace"
@@ -287,7 +289,7 @@ const PRESET_META = {
     tone: "#34d399",
     options: [
       { key: "base_url", label: "Base URL", type: "text", hint: "OpenAI-compatible endpoint" },
-      { key: "model", label: "Model", type: "text", hint: "e.g. qwen/qwen3.8-27b" },
+      { key: "model", label: "Model", type: "endpoint-model", hint: "refresh to list what the endpoint serves, or type an id" },
       { key: "context", label: "Context window", type: "text", hint: "CLAUDE_CODE_MAX_CONTEXT_TOKENS - the server's real window (131072)" },
       { key: "max_output", label: "Max output", type: "text", hint: "CLAUDE_CODE_MAX_OUTPUT_TOKENS - max generation (16384)" },
     ],
@@ -329,6 +331,10 @@ export default function SISwitchBackendApp() {
   const [flashId, setFlashId] = useState(null)
   const [loadErr, setLoadErr] = useState(null)
   const previewTimer = useRef(null)
+  // claude-local tweak: the endpoint's model list behind the Model field's
+  // refresh/dropdown ({url, loading, list, error}, or null until first refresh).
+  const [endpointModels, setEndpointModels] = useState(null)
+  const [modelManual, setModelManual] = useState(false)
 
   const refresh = useCallback(async () => {
     try {
@@ -448,6 +454,31 @@ export default function SISwitchBackendApp() {
       ...prev,
       [presetId]: { ...(prev[presetId] || {}), [key]: value },
     }))
+
+  // The base URL currently in the claude-local tweak form (what refresh probes).
+  const localFormUrl = () => {
+    const cur = opts["claude-local"] || {}
+    return (cur.base_url || "").trim() || "http://127.0.0.1:1234"
+  }
+
+  // List the models the endpoint serves - POST /api/models probes
+  // {base_url}/v1/models server-side - and hand them to the model dropdown.
+  const refreshEndpointModels = async () => {
+    const url = localFormUrl()
+    const cur = opts["claude-local"] || {}
+    setModelManual(false)
+    setEndpointModels({ url, loading: true, list: null, error: null })
+    try {
+      const res = await listModels(url)
+      const list = Array.isArray(res.models) ? res.models : []
+      setEndpointModels({ url, loading: false, list, error: res.error || null })
+      if (list.length > 0 && !(cur.model || "").trim()) {
+        setOpt("claude-local", "model", list[0])
+      }
+    } catch (e) {
+      setEndpointModels({ url, loading: false, list: null, error: e.message })
+    }
+  }
 
   const agent = (state && state.agent) || {}
   const env = (agent.env && typeof agent.env === "object") ? agent.env : {}
@@ -814,7 +845,15 @@ export default function SISwitchBackendApp() {
               setOpt,
               zenModelOptions,
               presets && presets.defaults,
-              checks.zen_key && checks.zen_key.stored
+              checks.zen_key && checks.zen_key.stored,
+              {
+                models: endpointModels,
+                onRefresh: refreshEndpointModels,
+                manual: modelManual,
+                setManual: setModelManual,
+                formUrl: localFormUrl(),
+                defaults: presets && presets.defaults,
+              }
             ),
           selected && presetReadiness(selected, checks).note &&
             h(
@@ -1167,12 +1206,18 @@ function valueChips(id, o, checks) {
 }
 
 // option inputs, rendered in the detail panel (the cards stay input-free)
-function optionFields(id, meta, o, setOpt, zenModelOptions, defaults, zenStored) {
+function optionFields(id, meta, o, setOpt, zenModelOptions, defaults, zenStored, ctx) {
   if (!meta.options.length) return null
   return h(
     "div",
     { style: { display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 } },
     ...meta.options.map((opt) => {
+      if (opt.type === "endpoint-model")
+        return h(
+          Field,
+          { key: opt.key, label: opt.label, hint: opt.hint },
+          endpointModelField(id, o, setOpt, ctx)
+        )
       if (opt.type === "select")
         return h(
           Field,
@@ -1224,5 +1269,132 @@ function optionFields(id, meta, o, setOpt, zenModelOptions, defaults, zenStored)
         )
       )
     })
+  )
+}
+
+// ---------------------------------------------------------------------------
+// claude-local Model field: a text input plus a refresh button that lists the
+// models the endpoint serves (POST /api/models probes {base_url}/v1/models
+// server-side). Once a list is fetched for the URL currently in the form, the
+// input becomes a styled <select> - the typed value is kept as an option when
+// the endpoint doesn't serve it - with a "type manually" escape hatch. If the
+// form's base URL changes afterwards the list goes stale and the field falls
+// back to the text input with a refresh prompt.
+// ---------------------------------------------------------------------------
+
+function endpointModelField(id, o, setOpt, ctx) {
+  const em = ctx && ctx.models
+  const loading = !!(em && em.loading)
+  const list = em && Array.isArray(em.list) ? em.list : null
+  const formUrl = (ctx && ctx.formUrl) || ""
+  const fresh = !!(list && list.length > 0 && em.url === formUrl)
+  const showSelect = fresh && !(ctx && ctx.manual)
+  const current = (o.model || "").trim()
+  const placeholder =
+    (ctx && ctx.defaults && ctx.defaults[dkey(id, "model")]) || "qwen/qwen3.8-27b"
+
+  let control
+  if (showSelect) {
+    const options = []
+    if (current && !list.includes(current))
+      options.push(
+        h("option", { key: "__current", value: current }, `${current} (current)`)
+      )
+    options.push(...list.map((m) => h("option", { key: m, value: m }, m)))
+    control = h(
+      "select",
+      {
+        className: "swp-input",
+        style: { ...inputStyle, flex: 1, cursor: "pointer" },
+        value: current || list[0],
+        onChange: (e) => setOpt(id, "model", e.target.value),
+      },
+      ...options
+    )
+  } else {
+    control = h("input", {
+      className: "swp-input",
+      style: { ...inputStyle, flex: 1 },
+      value: o.model || "",
+      placeholder,
+      onChange: (e) => setOpt(id, "model", e.target.value),
+    })
+  }
+
+  let status = null
+  if (loading) {
+    status = h(
+      "div",
+      { style: { fontSize: 11, color: "#64748b" } },
+      `checking ${shortUrl(em.url)}…`
+    )
+  } else if (em && em.error) {
+    status = h(
+      "div",
+      { style: { fontSize: 11, color: "#fbbf24" } },
+      em.error
+    )
+  } else if (list && list.length === 0)
+    status = h(
+      "div",
+      { style: { fontSize: 11, color: "#fbbf24" } },
+      "endpoint reports no models"
+    )
+  else if (fresh) {
+    status = h(
+      "div",
+      {
+        style: {
+          fontSize: 11,
+          color: "#34d399",
+          display: "flex",
+          gap: 8,
+          alignItems: "center",
+        },
+      },
+      `${list.length} model${list.length === 1 ? "" : "s"} · ${shortUrl(em.url)}`,
+      h(
+        "span",
+        {
+          style: { color: "#67e8f9", cursor: "pointer", textDecoration: "underline" },
+          title: ctx.manual
+            ? "pick from the endpoint's models"
+            : "type the model id instead",
+          onClick: () => ctx.setManual(!ctx.manual),
+        },
+        ctx.manual ? "use dropdown" : "type manually"
+      )
+    )
+  } else if (list) {
+    status = h(
+      "div",
+      { style: { fontSize: 11, color: "#fbbf24" } },
+      `list was from ${shortUrl(em.url)} — refresh for the current URL`
+    )
+  }
+
+  return h(
+    "div",
+    { style: { display: "flex", flexDirection: "column", gap: 4 } },
+    h(
+      "div",
+      { style: { display: "flex", gap: 8, alignItems: "center" } },
+      control,
+      h(
+        Button,
+        {
+          kind: "ghost",
+          small: true,
+          title: `list the models ${formUrl || "the endpoint"} serves`,
+          disabled: loading,
+          onClick: ctx && ctx.onRefresh,
+        },
+        loading
+          ? h(Loader2, { size: 13, style: { animation: "swp-spin 1s linear infinite" } })
+          : h(RefreshCw, { size: 13 }),
+        "refresh"
+      )
+    ),
+    status
   )
 }

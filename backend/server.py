@@ -22,6 +22,7 @@ Endpoints (as seen by the gateway, which prepends /api/):
   GET    /api/presets       preset definitions (options + env shapes)
   POST   /api/preview       {preset, options} -> dry-run diff, nothing written
   POST   /api/apply         {preset, options} -> atomic write + backup
+  POST   /api/models        {base_url} -> models an OpenAI-compatible endpoint serves
   GET    /api/backups       list of app-made backups
   POST   /api/restore       {backup_id} -> restore config (+ claude settings)
   GET    /api/zen-key       {present, in_opencode_json} (never returns the key)
@@ -1491,6 +1492,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(400, str(e))
             except OSError as e:
                 return self._err(500, f"write failed: {e}")
+        if path == "/api/models":
+            base_url = str(body.get("base_url") or "").strip()
+            if not base_url.lower().startswith(("http://", "https://")):
+                return self._err(400, "base_url must be an http(s) URL")
+            probe = probe_ninfer(base_url)
+            return self._send(200, {
+                "ok": True,
+                "base_url": base_url,
+                "online": probe["online"],
+                "models": probe["models"],
+                "error": probe["error"],
+            })
         if path == "/api/restore":
             bid = body.get("backup_id")
             if not bid:

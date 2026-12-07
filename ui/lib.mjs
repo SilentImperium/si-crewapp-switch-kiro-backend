@@ -41,6 +41,7 @@ export const applySwitch = (preset, options) =>
   http("POST", "apply", { preset, options })
 export const restoreBackup = (backupId) =>
   http("POST", "restore", { backup_id: backupId })
+export const listModels = (baseUrl) => http("POST", "models", { base_url: baseUrl })
 
 export const zenKeyInfo = () => http("GET", "zen-key")
 export const zenKeySet = (key) => http("POST", "zen-key", { key })
