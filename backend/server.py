@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SI Switch Backend - Kiro Crew app backend.
+"""SI Switch Kiro Backend - Kiro Crew app backend.
 
 Switches Kiro Crew's agent ACP backend - the ``agent`` block of
 ``~/.kiro/crew/config.json`` - between four presets:

@@ -1,4 +1,4 @@
-// SI Switch Backend - dashboard page bundle.
+// SI Switch Kiro Backend - dashboard page bundle.
 //
 // Hand-written ESM (no build step): the Kiro Crew host loads this module and
 // renders the default-exported component. React and lucide-react are injected
@@ -519,7 +519,7 @@ export default function SISwitchBackendApp() {
               className: "swp-title",
               style: { fontSize: 22, fontWeight: 800, letterSpacing: "0.06em", color: "#e0f2fe" },
             },
-            "SI SWITCH BACKEND"
+            "SI SWITCH KIRO BACKEND"
           ),
           h(
             "div",

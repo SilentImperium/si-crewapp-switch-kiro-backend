@@ -1,4 +1,4 @@
-# SI Switch Backend — Kiro Crew app
+# SI Switch Kiro Backend - Kiro Crew app
 
 Switches the **Kiro Crew agent backend** — the `agent` block of
 `~/.kiro/crew/config.json` — between four presets, in one click:

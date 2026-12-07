@@ -1,4 +1,4 @@
-// SI Switch Backend - shared UI helpers.
+// SI Switch Kiro Backend - shared UI helpers.
 //
 // Imported by the UI bundle (index.mjs page). All traffic goes to the Kiro
 // Crew gateway at /apps/si-crewapp-switch-kiro-backend/api/* with the dashboard session
