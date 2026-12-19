@@ -1,5 +1,7 @@
 # SI Switch Kiro Backend - Kiro Crew app
 
+[![Support this project on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/silentimperium)
+
 Switches the **Kiro Crew agent backend** — the `agent` block of
 `~/.kiro/crew/config.json` — between four presets, in one click:
 
